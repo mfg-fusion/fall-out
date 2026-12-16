@@ -10,3 +10,6 @@ dialog{max-height:85dvh;overflow:auto}.frame-inner .mapcard img,.frame-inner .ma
 
 /* Character progression */
 .special-card{margin:14px 0}.special-summary{line-height:1.55}.special-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid #315c40}.special-row small{display:block;line-height:1.4;margin:4px 0 7px}.special-controls{display:flex;align-items:center;gap:8px}.special-controls button{min-width:40px;padding:8px;min-height:40px}.special-controls strong{min-width:20px;text-align:center}.special-meter{display:flex;gap:3px;max-width:210px}.special-meter i{height:6px;flex:1;background:#254331;border-radius:2px}.special-meter i.filled{background:#83e69c}.special-card>.wide{margin-top:12px}.special-card .bar{margin:8px 0}@media(max-width:370px){.special-row{gap:5px}.special-controls{gap:4px}.special-controls button{min-width:32px;padding:5px}}
+
+.hot.hotdone{outline:2px solid #78f3a5;background:rgba(48,180,90,.16)}
+.v6grid{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:4px}.v6grid span{text-align:center;border:1px solid #406a4c;padding:4px 0}
