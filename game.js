@@ -2,7 +2,7 @@
 const $=s=>document.querySelector(s), A='assets/', app=$('#app'),modal=$('#modal');
 const esc=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1)),shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){let j=rnd(0,i);[a[i],a[j]]=[a[j],a[i]]}return a}, norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');
-const profiles={'084207713':'Valentin','084207714':'Gwladys','084207715':'Survivant'};const prefix='p84v1:', read=(k,d)=>{try{return JSON.parse(localStorage.getItem(prefix+k))??d}catch{return d}},write=(k,v)=>{try{localStorage.setItem(prefix+k,JSON.stringify(v))}catch(e){if(!storageWarn){storageWarn=true;alert('Sauvegarde indisponible : vérifiez les réglages du navigateur.')}}};let storageWarn=false,collectionOnly=false;
+const profiles={'084207713':'Valentin','084207714':'Gwladys','084207715':'Survivant'};const prefix='p84v65-test:', read=(k,d)=>{try{return JSON.parse(localStorage.getItem(prefix+k))??d}catch{return d}},write=(k,v)=>{try{localStorage.setItem(prefix+k,JSON.stringify(v))}catch(e){if(!storageWarn){storageWarn=true;alert('Sauvegarde indisponible : vérifiez les réglages du navigateur.')}}};let storageWarn=false,collectionOnly=false;
 let lastRenderKey='';
 let S=null,profile=null,view='title',current=null,variant=null,gameUi={},audio=null,interval=null,stamp=null,toastTimer=null,showHot=false,selectedTab='STAT',introIndex=0,returnView='room';
 const chapters=['I · Le signal','II · Les vestiges','III · L’expérience interdite','IV · Le mensonge','V · Le Protocole 84'];
