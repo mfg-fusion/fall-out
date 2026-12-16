@@ -16,3 +16,10 @@ dialog{max-height:85dvh;overflow:auto}.frame-inner .mapcard img,.frame-inner .ma
 
 .v6grid button,.v6grid span{min-width:0;aspect-ratio:1;display:grid;place-items:center;padding:1px;font-size:clamp(12px,3vw,20px)}.v6grid span{border:1px solid #416b49}.nono{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:2px;align-items:end}.nono span{font-size:11px;text-align:center;align-self:center}.nono-col{line-height:1.05}.nono button{min-width:0;padding:0;aspect-ratio:1;font-size:15px}.piece-preview{display:inline-block;font:12px/1 monospace;letter-spacing:1px}.lot0{background:#374f67!important}.lot1{background:#75542a!important}.lot2{background:#405b36!important}.lot3{background:#65436a!important}.lot4{background:#743b3b!important}.lot5{background:#32605d!important}.lot6{background:#625d32!important}.lot7{background:#425879!important}.lot8{background:#6b4c37!important}
 .v6grid button{min-height:0}.nono button{min-height:0}.combatgrid[style*="--cols:8"] button{min-width:0;padding:0;min-height:0;font-size:clamp(11px,3vw,18px)}
+
+/* V6.3.6 — sprites et portraits ennemis */
+.combatgrid button.enemy{position:relative;display:grid;place-items:center;min-width:0;padding:2px;overflow:hidden;opacity:1;cursor:default;border-color:#d67c62;}
+.combatgrid .enemy-sprite{display:block;width:100%;height:100%;max-height:100%;object-fit:contain;pointer-events:none;filter:drop-shadow(0 1px 2px #000);}
+.enemy-portrait-wrap{display:flex;justify-content:center;margin:0 auto 12px;}
+.enemy-portrait{display:block;width:min(100%,240px);max-height:230px;object-fit:contain;border:1px solid #6fae70;border-radius:6px;background:#0a170e;}
+.enemy-sprite[hidden],.enemy-portrait[hidden],.enemy-fallback[hidden]{display:none!important;}
