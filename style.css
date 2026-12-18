@@ -65,3 +65,12 @@ dialog{max-height:85dvh;overflow:auto}.frame-inner .mapcard img,.frame-inner .ma
 .legend-pipe{display:inline-block;width:17px;height:7px;border-radius:2px;background:#879b8e}
 .legend-pipe.active{background:#8aff8d;box-shadow:0 0 5px #5aff6c}
 @media(max-width:350px){.neural-grid{padding:2px;gap:1px}.neural-legend,.neural-status{font-size:.75rem}}
+
+/* Une fuite n'est signalée que sur l'extrémité ouverte d'un tuyau alimenté. */
+.neural-cell.powered .pipe-arm.leak::after{content:"";position:absolute;background:linear-gradient(90deg,#ff7c2d,#fff1ad 50%,#ff7c2d);box-shadow:0 0 7px 2px #ff9a42;z-index:2;border:1px solid #ffc981}
+.neural-cell.powered .pipe-arm.north.leak::after,.neural-cell.powered .pipe-arm.south.leak::after{width:100%;height:28%;left:0}
+.neural-cell.powered .pipe-arm.north.leak::after{top:0}.neural-cell.powered .pipe-arm.south.leak::after{bottom:0}
+.neural-cell.powered .pipe-arm.east.leak::after,.neural-cell.powered .pipe-arm.west.leak::after{width:28%;height:100%;top:0;background:linear-gradient(0deg,#ff7c2d,#fff1ad 50%,#ff7c2d)}
+.neural-cell.powered .pipe-arm.east.leak::after{right:0}.neural-cell.powered .pipe-arm.west.leak::after{left:0}
+.neural-status .neural-leak-count.has-leaks,.neural-status .neural-leak-count.has-leaks b{color:#ffb36b}
+.legend-pipe.leak{background:#ffad54;box-shadow:0 0 5px #ff9d49}
