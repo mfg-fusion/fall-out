@@ -27,3 +27,17 @@ dialog{max-height:85dvh;overflow:auto}.frame-inner .mapcard img,.frame-inner .ma
 /* V6.3.7 — zone annoncée de surcharge */
 .combatgrid button.danger-cell{outline:2px solid #ff735e;outline-offset:-3px;background-color:#682a28!important;color:#fff4d8;}
 .combatgrid button.danger-cell.player{box-shadow:inset 0 0 0 4px #ff735e;}
+
+/* V6.6 : contrôles audio compacts, sans recouvrir les épreuves. */
+.music-entry{display:flex;align-items:center;justify-content:flex-end;padding:4px 10px;min-height:46px;background:#06130c;border-bottom:1px solid #315c36}
+.music-entry+.hero{min-height:calc(100dvh - 46px)}
+.music-control{position:relative;flex:0 0 auto;color:var(--green)}
+.music-control summary{list-style:none;display:grid;place-items:center;min-height:38px;min-width:40px;padding:4px 7px;border:1px solid #6fae70;border-radius:5px;background:#10291b;cursor:pointer;font-size:1.04rem;line-height:1;user-select:none;touch-action:manipulation}
+.music-control summary::-webkit-details-marker{display:none}
+.music-control summary:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.music-options{position:absolute;right:0;top:calc(100% + 6px);width:min(245px,82vw);padding:11px;display:grid;gap:8px;z-index:25;background:#0a2014;border:1px solid #6fae70;border-radius:7px;box-shadow:0 8px 20px #000b;font-size:.86rem}
+.music-entry .music-control{z-index:20}
+.music-options label{display:block;color:var(--muted)}
+.music-options input{display:block;height:35px;min-height:35px;width:100%}
+.music-options button{min-height:42px}
+.top #residentSummary{flex:1;min-width:0;overflow-wrap:anywhere}

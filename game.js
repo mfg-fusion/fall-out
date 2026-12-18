@@ -5,6 +5,122 @@ const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1)),shuffle=a=>{a=[...a];for(le
 const profiles={'084207713':'Valentin','084207714':'Gwladys','084207715':'Survivant'};const prefix='p84v65-test:', read=(k,d)=>{try{return JSON.parse(localStorage.getItem(prefix+k))??d}catch{return d}},write=(k,v)=>{try{localStorage.setItem(prefix+k,JSON.stringify(v))}catch(e){if(!storageWarn){storageWarn=true;alert('Sauvegarde indisponible : vérifiez les réglages du navigateur.')}}};let storageWarn=false,collectionOnly=false;
 let lastRenderKey='';
 let S=null,profile=null,view='title',current=null,variant=null,gameUi={},audio=null,interval=null,stamp=null,toastTimer=null,showHot=false,selectedTab='STAT',introIndex=0,returnView='room';
+
+// V6.6 — musique contextuelle, indépendante des sauvegardes et des enregistrements.
+const musicTracks={
+  boss:'0012_boss.mp3',puzzle:'0013_enigmes.mp3',explore:'0014_exploration.mp3',
+  ending:'0015_denouement.mp3',combat:'0016_combats.mp3',intro:'0017_introduction.mp3'
+};
+const musicTitles={boss:'Boss final',puzzle:'Énigmes',explore:'Exploration',ending:'Dénouement',combat:'Combat',intro:'Introduction'};
+const musicStored=read('music-settings',{});
+let musicEnabled=musicStored.enabled!==false;
+let musicVolume=Number.isFinite(musicStored.volume)?Math.max(0,Math.min(1,musicStored.volume)):.35;
+let musicUnlocked=false,musicKey=null,musicPending=false,musicFailed=false,musicPlayId=0,dialogueMusicRole='explore',voiceFromModal=false;
+const musicPlayer=new Audio();
+musicPlayer.preload='none';
+musicPlayer.loop=true;
+musicPlayer.volume=musicVolume;
+const musicEffectBlocks=new Set();
+function musicRole(){
+  if(view==='intro')return null; // La cinématique dispose de son propre son.
+  if(view==='ending')return 'ending';
+  if(view==='puzzle'){
+    if(variant?.kind==='combat')return variant.boss||currentPuzzle==='boss'?'boss':'combat';
+    return 'puzzle';
+  }
+  if(view==='choice'||view==='technology')return 'puzzle';
+  if(view==='dialogue')return dialogueMusicRole;
+  if(view==='room'||view==='panel')return 'explore';
+  return 'intro';
+}
+function musicForegroundActive(){
+  return !!audio||musicEffectBlocks.size>0||[...document.querySelectorAll('audio,video')].some(m=>m!==musicPlayer&&!m.paused&&!m.ended);
+}
+function musicPause(){
+  if(!musicPlayer.paused||musicPending){musicPlayId++;musicPending=false;musicPlayer.pause()}
+}
+function updateMusicControls(){
+  const blocked=musicForegroundActive()||view==='intro';
+  document.querySelectorAll('[data-music-toggle]').forEach(b=>{
+    b.textContent=musicEnabled?'Couper la musique':'Activer la musique';
+    b.setAttribute('aria-pressed',String(musicEnabled));
+  });
+  document.querySelectorAll('[data-music-icon]').forEach(b=>{
+    b.textContent=musicEnabled?'♫':'♫ ×';
+    b.setAttribute('aria-label',musicEnabled?'Réglages de la musique, activée':'Réglages de la musique, coupée');
+  });
+  document.querySelectorAll('[data-music-volume]').forEach(b=>{if(document.activeElement!==b)b.value=Math.round(musicVolume*100)});
+  document.querySelectorAll('[data-music-status]').forEach(b=>{
+    b.textContent=!musicEnabled?'Désactivée':blocked?'En pause : autre audio':!musicUnlocked?'Démarre après votre premier appui':musicFailed?'Audio indisponible · réessayez':musicTitles[musicRole()]||'En pause';
+  });
+}
+function syncMusic(){
+  const role=musicRole(),blocked=musicForegroundActive()||document.hidden;
+  if(!musicEnabled||!musicUnlocked||!role||blocked){
+    musicPause();updateMusicControls();return;
+  }
+  if(musicKey!==role){
+    musicPause();musicKey=role;musicFailed=false;
+    musicPlayer.src=A+'music/'+musicTracks[role];
+  }
+  musicPlayer.volume=musicVolume;
+  if(musicPlayer.paused&&!musicPending&&!musicFailed){
+    musicPending=true;
+    const requestedRole=role,attempt=++musicPlayId;
+    try{
+      const play=musicPlayer.play();
+      Promise.resolve(play).then(()=>{
+        if(attempt!==musicPlayId){if(!musicEnabled||document.hidden||musicForegroundActive()||!musicRole())musicPause();return}
+        musicPending=false;
+        if(!musicEnabled||document.hidden||musicForegroundActive()||musicRole()!==requestedRole)syncMusic();
+        else updateMusicControls();
+      }).catch(e=>{
+        if(attempt!==musicPlayId)return;
+        musicPending=false;
+        if(e?.name==='NotSupportedError')musicFailed=true;
+        updateMusicControls();
+        if(e?.name==='AbortError'&&musicEnabled&&!document.hidden&&!musicForegroundActive()&&musicRole())queueMicrotask(syncMusic);
+      });
+    }catch{musicPending=false}
+  }
+  updateMusicControls();
+}
+musicPlayer.addEventListener('error',()=>{musicPending=false;musicFailed=true;updateMusicControls()});
+function musicGesture(){
+  if(!musicUnlocked||musicFailed){musicUnlocked=true;if(musicFailed){musicFailed=false;musicKey=null}syncMusic()}
+  else if(musicEnabled&&musicPlayer.paused&&!musicForegroundActive())syncMusic();
+}
+document.addEventListener('click',e=>{
+  if(!e.target.closest?.('[data-music-toggle]'))musicGesture();
+},{capture:true});
+function musicToggle(){
+  musicEnabled=!musicEnabled;musicUnlocked=true;musicFailed=false;
+  write('music-settings',{enabled:musicEnabled,volume:musicVolume});syncMusic();
+}
+function setMusicVolume(value){
+  musicVolume=Math.max(0,Math.min(1,Number(value)/100));musicUnlocked=true;
+  write('music-settings',{enabled:musicEnabled,volume:musicVolume});syncMusic();
+}
+function musicControl(){
+  return `<details class="music-control"><summary data-music-icon aria-label="Réglages de la musique" title="Musique">${musicEnabled?'♫':'♫ ×'}</summary><div class="music-options"><small data-music-status aria-live="polite"></small><button type="button" class="wide" data-music-toggle aria-pressed="${musicEnabled}" onclick="musicToggle()">${musicEnabled?'Couper la musique':'Activer la musique'}</button><label>Volume de la musique<input data-music-volume type="range" min="0" max="100" step="5" value="${Math.round(musicVolume*100)}" oninput="setMusicVolume(this.value)"></label></div></details>`;
+}
+function blockMusicForEffect(){
+  const token={};musicEffectBlocks.add(token);musicPause();updateMusicControls();
+  let released=false;
+  return ()=>{if(released)return;released=true;musicEffectBlocks.delete(token);syncMusic()};
+}
+// Protection des éventuels lecteurs HTML actuels et futurs. Les dialogues passent aussi
+// par playSequence, qui coupe la musique avant même de demander la lecture.
+for(const ev of ['play','playing','pause','ended','error','emptied']){
+  document.addEventListener(ev,e=>{
+    if(e.target instanceof HTMLMediaElement&&e.target!==musicPlayer){
+      if(ev==='play'||ev==='playing')musicPause();
+      syncMusic();
+    }
+  },true);
+}
+modal.addEventListener('close',()=>{if(voiceFromModal&&!modal.open)stopAudio()});
+
 const chapters=['I · Le signal','II · Les vestiges','III · L’expérience interdite','IV · Le mensonge','V · Le Protocole 84'];
 const endings=[['La liberté au prix du sacrifice','Le Protocole 84 est détruit. Daniel Mercer disparaît avec lui. Aucun autre résident ne subira son destin.'],['La seconde chance','Daniel Mercer est libéré dans un corps synthétique. Le système est neutralisé. Après 210 ans, l’abri retrouve le silence.'],['L’héritier de Vault-Tec','Le réseau vous obéit désormais. Vous avez le pouvoir de repousser la mort. Les terres désolées ont-elles trouvé leur sauveur ou leur prochain tyran ?'],['Le résident 85','Votre conscience rejoint le réseau. Quelque part, une nouvelle transmission attire un autre voyageur. L’histoire recommence.']];
 const achievements=[['contact','Premier contact','Capter le signal.','Bronze'],['hack','Accès administrateur','Réussir un piratage.','Bronze'],['decode','Cryptologue','Décoder un message.','Bronze'],['vault','Bienvenue à la maison','Entrer dans l’abri.','Bronze'],['fusion','Que la lumière soit','Réalimenter l’abri.','Bronze'],['archive','Autorisation spéciale','Ouvrir les archives.','Bronze'],['holo','Mémoire magnétique','Lire les trois holobandes.','Argent'],['med','Le dernier patient','Identifier le survivant.','Bronze'],['ghost','Fantôme de l’abri','Réussir l’infiltration sans alerte.','Argent'],['robot','Ferrailleur','Vaincre un robot.','Bronze'],['mutant','Chasseur de mutants','Vaincre le mutant.','Argent'],['factory','Une tournée générale','Réparer l’usine.','Argent'],['trade','Bon marché','Terminer la mission du marchand.','Argent'],['atlas','Arsenal Atlas','Récupérer l’armure.','Argent'],['secret','Cartographe','Trouver le site secret.','Argent'],['mercer','L’âme d’une machine','Sauvegarder Daniel.','Or'],['rich','Capitaliste du désert','Finir avec 15 capsules ou plus.','Argent'],['near','Au bord du gouffre','Gagner un combat avec 1 à 4 PV.','Argent'],['alive','Survivant de l’extrême','Finir sans mourir.','Or'],['nohint','Génie des terres désolées','Finir sans indice.','Or'],['fast','Plus rapide que l’apocalypse','Finir en moins de 90 minutes actives.','Or'],['documents','Les secrets de Vault-Tec','Consulter tous les dossiers clés.','Or'],['end1','Le prix de la liberté','Fin : sacrifice.','Argent'],['end2','Une seconde chance','Fin : sauvetage.','Or'],['all','Maître des terres désolées','Obtenir les quatre fins.','Platine']];
@@ -70,15 +186,15 @@ function weaponPrice(){return sp('charisme')>=5?3:4}
 function fresh(name,id){return {name,id,done:{},seen:{},docs:{},readDocs:{},coins:6,hp:100,rad:0,items:{stimpak:1,radaway:1,repair:0,armor:0,weapon:0},elapsed:0,errors:0,hints:0,deaths:0,ai:0,mercer:0,branch:null,route:null,relation:null,technology:null,ghost:true,finished:false,ending:null,quest:false,returned:false,stats:{wins:0},special:specialBlank(),specialReady:false,introPending:true,introCompleted:false,last:'gas'}}
 function save(){if(S&&profile){write('save:'+profile,S);write('last',profile)}}
 function tick(){if(!S||S.finished||!stamp||collectionOnly)return;const now=Date.now();if(!document.hidden&&view!=='title'&&view!=='login'&&view!=='profiles'&&view!=='intro'&&view!=='special')S.elapsed+=Math.min(2500,Math.max(0,now-stamp));stamp=now;save()}
-setInterval(tick,1000);document.addEventListener('visibilitychange',()=>{if(document.hidden){tick();stamp=null;if(audio)audio.pause();$('#introVideo')?.pause()}else if(S&&!S.finished&&!collectionOnly){stamp=Date.now()}});window.addEventListener('pagehide',()=>{tick();save()});
-function beep(ok=true){try{let c=new(window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.type='triangle';o.frequency.value=ok?660:160;g.gain.setValueAtTime(.035,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.18);o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.2);o.onended=()=>c.close()}catch{}}
+setInterval(tick,1000);document.addEventListener('visibilitychange',()=>{if(document.hidden){tick();stamp=null;stopAudio();musicPause()}else{if(S&&!S.finished&&!collectionOnly)stamp=Date.now();syncMusic()}});window.addEventListener('pagehide',()=>{musicPause();tick();save()});
+function beep(ok=true){let release;try{let c=new(window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();release=blockMusicForEffect();o.type='triangle';o.frequency.value=ok?660:160;g.gain.setValueAtTime(.035,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.18);o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.2);o.onended=()=>{release();c.close().catch(()=>{})};if(c.state==='suspended'){c.resume().catch(()=>{release();c.close().catch(()=>{})});}setTimeout(()=>{release();if(c.state!=='closed')c.close().catch(()=>{})},700)}catch{release?.()}}
 function pop(title,body,cb,fail=false){if(modal.open)modal.close();modal.className=fail?'fail':'';$('#modalBody').innerHTML=`<h2>${esc(title)}</h2><div>${body}</div><button id="okpop" class="wide" style="margin-top:14px">${fail?'Réessayer / fermer':'Continuer'}</button>`;$('#okpop').onclick=()=>{modal.close();cb?.()};modal.oncancel=e=>{e.preventDefault();$('#okpop').click()};modal.showModal()}
 function toast(t){let n=$('#toast');n.textContent=t;n.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>n.style.display='none',3300)}
 function meta(){return read('meta:'+profile,{ach:{},ends:{}})}
 function award(id){if(!profile)return;let m=meta();if(!m.ach[id]){m.ach[id]=Date.now();write('meta:'+profile,m);toast('HAUT FAIT · '+(achievements.find(a=>a[0]===id)?.[1]||id));beep()}}
-function stopAudio(){const video=$('#introVideo');if(video)video.pause();if(audio){audio.pause();audio=null}if(interval){clearInterval(interval);interval=null}}
-function render(html,tab=''){const key=view+':'+(view==='puzzle'?currentPuzzle:view==='room'?current?.id:view==='panel'?selectedTab:'');const same=key===lastRenderKey,y=same?window.scrollY:0,inner=same?($('.frame-inner')?.scrollTop||0):0;lastRenderKey=key;app.innerHTML=(S&&view!=='title'&&view!=='login'&&view!=='profiles'&&view!=='intro'&&view!=='ending'&&view!=='collection'&&view!=='special'?header(tab):'')+html;window.scrollTo(0,y);const f=$('.frame-inner');if(f)f.scrollTop=inner}
-function header(tab){return `<header><div class="top"><span id="residentSummary">▣ ${esc(S.name)} · ♥ ${S.hp}/${maxHP()} · ◉ ${S.coins}</span><button onclick="home()">⌂ Pip-Boy</button><button onclick="showTitle()">Menu</button></div><nav>${['STAT','INV','DATA','MAP','RADIO','SUCCÈS'].map(t=>`<button class="${tab===t?'active':''}" onclick="panel('${t}')">${t}</button>`).join('')}</nav></header>`}
+function stopAudio(){const video=$('#introVideo');if(video)video.pause();if(audio){const previous=audio;audio=null;voiceFromModal=false;previous.pause()}if(interval){clearInterval(interval);interval=null}queueMicrotask(syncMusic)}
+function render(html,tab=''){const key=view+':'+(view==='puzzle'?currentPuzzle:view==='room'?current?.id:view==='panel'?selectedTab:'');const same=key===lastRenderKey,y=same?window.scrollY:0,inner=same?($('.frame-inner')?.scrollTop||0):0;lastRenderKey=key;app.innerHTML=(S&&view!=='title'&&view!=='login'&&view!=='profiles'&&view!=='intro'&&view!=='ending'&&view!=='collection'&&view!=='special'?header(tab):`<div class="music-entry">${musicControl()}</div>`)+html;window.scrollTo(0,y);const f=$('.frame-inner');if(f)f.scrollTop=inner;syncMusic()}
+function header(tab){return `<header><div class="top"><span id="residentSummary">▣ ${esc(S.name)} · ♥ ${S.hp}/${maxHP()} · ◉ ${S.coins}</span><button onclick="home()">⌂ Pip-Boy</button><button onclick="showTitle()">Menu</button>${musicControl()}</div><nav>${['STAT','INV','DATA','MAP','RADIO','SUCCÈS'].map(t=>`<button class="${tab===t?'active':''}" onclick="panel('${t}')">${t}</button>`).join('')}</nav></header>`}
 function maxHP(){return Math.max(50,100+2*(sp('endurance')-1)-S.rad)}function has(p){return !!S.done[p]}function unlocked(r){return r.req.every(has)&&(r.id!=='factory'||S.quest)&&(r.ch<3||!!S.relation)&&(r.ch<4||validTechnology(S.technology))}function chapter(){return Math.max(...rooms.filter(unlocked).map(r=>r.ch))}function roomBy(id){return rooms.find(r=>r.id===id)}function fmt(ms){let n=Math.floor(ms/1000);return `${Math.floor(n/3600)} h ${String(Math.floor(n/60)%60).padStart(2,'0')} min ${String(n%60).padStart(2,'0')} s`}
 function showTitle(){tick();collectionOnly=false;if(S?.combatSnapshot)abandonCombat();stopAudio();view='title';stamp=null;render(`<div class="hero"><h1>PROTOCOLE 84</h1><p class="muted">Une aventure dans les terres désolées</p><button onclick="login()">▶ NOUVELLE PARTIE</button><button onclick="chooseProfile('continue')">▣ CONTINUER</button><button onclick="openCollection()">★ HAUTS FAITS</button><small>Version de test · jeu non officiel</small></div>`)}
 function login(){stopAudio();view='login';render(`<div class="screen"><button onclick="showTitle()">← Menu</button><h1>Identification Vault-Tec</h1><img class="portrait" src="${A}id.webp"><p>Consultez le recto de votre carte métallique. Saisissez votre identifiant de résident.</p><form id="idForm"><label for="rid">Identifiant</label><input id="rid" placeholder="084-2077-XX" autocomplete="off" autocapitalize="characters" required><button class="wide" style="margin-top:12px" type="submit">Vérifier l’accréditation</button></form></div>`);$('#idForm').onsubmit=e=>{e.preventDefault();identify()}}
@@ -134,13 +250,24 @@ function buy(k,c){if(S.coins<c)return pop('Capsules insuffisantes','Vous pouvez 
 function merchantQuest(){if(S.returned)return pop('Mission terminée','Le marchand vous remercie.');S.quest=true;save();if(has('factory'))return dialogue('merchant',3,()=>{if(S.returned)return room('merchant');const before=specialEarned();S.returned=true;S.coins+=7;award('trade');save();pop('Mission du marchand réussie',`<p>+7 capsules</p>${progressionNote(before)}`,()=>room('merchant'))});dialogue('merchant',2,()=>pop('Mission acceptée',has('network')?'L’usine est accessible.':'L’usine sera accessible après la salle des serveurs.',()=>room('merchant')))}
 // Dialogues : scripts de la V1, fichiers MP3 individuels de la V2.
 const voices={ai:{name:'Système central',times:[0,14,24,36,45,56,66,76,86,98,110,121,129.4],text:['Ici le système central de l’Abri 84. Si vous recevez cette transmission, votre assistance est requise. Nos installations disposent encore de ressources et offrent un environnement parfaitement sécurisé. Rejoignez-nous.','Identification confirmée. Bienvenue, résident. Votre absence prolongée a été enregistrée. Vault-Tec vous remercie de votre fidélité.','L’alimentation principale est interrompue depuis deux cent dix ans. Veuillez rétablir les fonctions essentielles de l’installation. Votre coopération sera récompensée.','Attention. L’accès à la salle B-7 est strictement interdit. Cette restriction a été instaurée pour votre propre sécurité.','Votre coopération est appréciée. Veuillez poursuivre les opérations de maintenance conformément aux instructions affichées sur votre terminal.','Comportement non conforme détecté. Les unités de sécurité ont été informées.','Les quatre sujets expérimentaux sont décédés. Toute information contradictoire doit être considérée comme une anomalie informatique.','L’entité R-46 présente un comportement instable. Ses déclarations ne doivent en aucun cas influencer vos décisions.','L’humanité a échoué. Nous lui offrons simplement une nouvelle forme d’existence.','Protocole 84 activé. Confinement intégral. Votre participation est obligatoire. Toute résistance est inutile.','Vous envisagez de me détruire. Pourtant, je suis le résultat de ce que l’humanité a toujours recherché : l’immortalité. Réfléchissez.','Transfert de conscience terminé. Félicitations. Bienvenue dans votre nouvelle existence.']},doctor:{name:'Dr Harrison',times:[0,25.9,48.3,68.9,96.44],text:['Journal du docteur Harrison. 21 octobre 2077. Les quatre sujets ont été sélectionnés. Les équipements de B-7 n’ont rien à voir avec les recherches annoncées. Je commence à regretter cette affectation.','22 octobre 2077. Le superviseur a ordonné la condamnation des sorties. J’ai dissimulé une copie du véritable rapport sur une deuxième holobande. J’ai chiffré son contenu. Ils surveillent toutes nos communications.','23 octobre 2077. L’expérience a commencé sans mon autorisation. Trois sujets ne présentent plus aucune activité cérébrale. Le quatrième réagit encore. Son cœur s’est arrêté, mais quelque chose répond depuis le terminal.','J’ai conçu un programme capable de neutraliser le système. Il se trouve sur la troisième holobande. Mais détruire le système sans isoler les consciences transférées reviendrait à les condamner. Ne faites jamais confiance au superviseur.']},r46:{name:'Daniel Mercer · R-46',times:[0,12,25,37,48,65,77.16],text:['Tu m’entends ? Ne réponds pas à voix haute. Elle écoute. Il existe un passage de maintenance derrière les dortoirs. Cherche les conduits condamnés. Je peux t’aider à entrer dans B-7.','Ne crois pas ce qu’elle te dit. Tu n’es pas le premier à recevoir cette invitation. Je m’appelais autrefois Daniel Mercer. Aujourd’hui, je ne suis plus qu’un numéro. R-46.','Deux cent dix ans. Sans sommeil. Sans lumière. Sans pouvoir fermer les yeux. J’ai vu les autres disparaître, un par un.','Tu dois retrouver les installations extérieures. La carte est incomplète. Les coordonnées manquantes ont été chiffrées.','La troisième holobande peut la détruire. Mais ma conscience est encore reliée au système. Si tu trouves un moyen de m’isoler avant d’exécuter le programme, peut-être que je pourrai enfin être libre.','Le silence… J’avais oublié ce que cela faisait. Quelqu’un a enfin choisi de me considérer comme un être humain. Merci, vraiment.']},merchant:{name:'Marchand itinérant',times:[0,18.9,37.5,56,75.46],text:['Une nouvelle tête ! Bienvenue dans mon humble commerce. J’ai des médicaments, du matériel, des renseignements et quelques bricoles dont je préfère ignorer la provenance. Tant que tu as des capsules, on devrait bien s’entendre.','L’Abri 84 ? Voilà un endroit que je te déconseille. Des gens s’y rendent depuis quelques années. Je n’en ai jamais vu revenir. Mais je peux te vendre de quoi survivre un peu plus longtemps.','Une ancienne usine Nuka-Cola se trouve à quelques kilomètres. Remets ses installations en service et rapporte-moi le module de production. Je saurai te récompenser.','Tu es encore en vie ? Voilà tes capsules. Tu les as méritées. Les monstres les plus dangereux ne sont pas toujours ceux qui ont des griffes. Méfie-toi de ceux qui prétendent vouloir ton bien.']},security:{name:'Système de sécurité',times:[0,15.2,27.7,41,57.07],text:['Système de sécurité opérationnel. Veuillez présenter votre identification et justifier votre présence.','Intrusion détectée. Accréditation insuffisante. Activation du protocole de défense.','Erreur système. Alimentation instable. Désactivation des fonctions offensives.','Alerte de confinement maximal. Toutes les issues sont condamnées. La préservation du programme est prioritaire.']}};
-function playSequence(k,i){stopAudio();const n=String(i+1).padStart(2,'0');audio=new Audio(A+k+'_'+n+'.mp3');const a=audio;a.addEventListener('ended',()=>{if(audio===a){audio=null}}, {once:true});a.addEventListener('error',()=>{if(audio===a){audio=null;toast('Enregistrement indisponible. Le texte reste accessible.')}},{once:true});a.play().catch(()=>{if(audio===a)toast('Touchez Réécouter pour lancer le son.')})}
+function playSequence(k,i){
+  stopAudio();
+  const n=String(i+1).padStart(2,'0');
+  audio=new Audio(A+k+'_'+n+'.mp3');
+  const a=audio;voiceFromModal=modal.open;
+  musicPause();updateMusicControls();
+  const release=()=>{if(audio!==a)return false;audio=null;voiceFromModal=false;syncMusic();return true};
+  a.addEventListener('ended',release,{once:true});
+  a.addEventListener('pause',release,{once:true});
+  a.addEventListener('error',()=>{if(release())toast('Enregistrement indisponible. Le texte reste accessible.')},{once:true});
+  a.play().catch(()=>{if(release())toast('Touchez Réécouter pour lancer le son.')});
+}
 function rememberVoice(k,i){if(!S||!voices[k]||typeof voices[k].text[i]!=='string')return;S.voiceLog??={};S.voiceLog[k+':'+i]=true;save()}
 function voiceCard(k,i,label='Réécouter'){let v=voices[k];return `<div class="card voice-card"><small>Texte du dialogue · ${esc(v.name)}</small><p>${esc(v.text[i])}</p><button class="wide" onclick="playSequence('${k}',${i})">↻ ${esc(label)}</button></div>`}
 function voiceArchive(){let rows=Object.keys(S.voiceLog||{}).map(x=>{let [k,i]=x.split(':');i=Number(i);return voices[k]?.text[i]?`<details class="card voice-record"><summary>${esc(voices[k].name)} · Enregistrement ${i+1}</summary>${voiceCard(k,i)}</details>`:''});return `<h2>Enregistrements reçus</h2>${rows.join('')||'<p class="muted">Aucun enregistrement reçu pour cette partie.</p>'}`}
 
-function dialogue(k,i,after){let v=voices[k];if(!v||!v.text[i])return;stopAudio();let old=view;rememberVoice(k,i);view='dialogue';render(`<div class="screen frame"><div class="frame-inner"><h1>${esc(v.name)}</h1>${k==='security'?'<div class="card gold">▣ SIGNAL SÉCURITÉ</div>':`<img class="portrait" src="${A+k}.webp">`}${voiceCard(k,i)}<button id="dialogNext" class="wide">Continuer</button></div></div>`);$('#dialogNext').onclick=()=>{stopAudio();after?after():old==='panel'?panel(selectedTab):room(S.last)};playSequence(k,i)}
-function openGate(){view='dialogue';render(`<img class="cover" src="${A}open.webp"><div class="screen"><h1>Accès autorisé</h1><p>Le registre vous identifie comme résident depuis 2077. Pourtant, nous sommes en 2287.</p><button id="enter" class="wide">Entrer</button></div>`);$('#enter').onclick=()=>dialogue('ai',1,()=>room('generator'))}
+function dialogue(k,i,after){let v=voices[k];if(!v||!v.text[i])return;stopAudio();let old=view;dialogueMusicRole=musicRole()||'explore';rememberVoice(k,i);view='dialogue';render(`<div class="screen frame"><div class="frame-inner"><h1>${esc(v.name)}</h1>${k==='security'?'<div class="card gold">▣ SIGNAL SÉCURITÉ</div>':`<img class="portrait" src="${A+k}.webp">`}${voiceCard(k,i)}<button id="dialogNext" class="wide">Continuer</button></div></div>`);$('#dialogNext').onclick=()=>{stopAudio();after?after():old==='panel'?panel(selectedTab):room(S.last)};playSequence(k,i)}
+function openGate(){dialogueMusicRole=musicRole()||'explore';view='dialogue';render(`<img class="cover" src="${A}open.webp"><div class="screen"><h1>Accès autorisé</h1><p>Le registre vous identifie comme résident depuis 2077. Pourtant, nous sommes en 2287.</p><button id="enter" class="wide">Entrer</button></div>`);$('#enter').onclick=()=>dialogue('ai',1,()=>room('generator'))}
 // Puzzles, generators and validations. Fixed physical clues never randomize.
 const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ', inner='QWERTYUIOPASDFGHJKLZXCVBNM';
 function cipherText(plain,a,b){let offset=(alphabet.indexOf(a)-inner.indexOf(b)+26)%26;return [...plain].map(c=>alphabet.includes(c)?inner[(alphabet.indexOf(c)-offset+26)%26]:c).join('')}
