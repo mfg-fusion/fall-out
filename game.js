@@ -6,7 +6,7 @@ const profiles={'084207713':'Valentin','084207714':'Gwladys','084207715':'Surviv
 let lastRenderKey='';
 let S=null,profile=null,view='title',current=null,variant=null,gameUi={},audio=null,interval=null,stamp=null,toastTimer=null,showHot=false,selectedTab='STAT',introIndex=0,returnView='room';
 
-// V6.6 — musique contextuelle, indépendante des sauvegardes et des enregistrements.
+// V6.7 — musique contextuelle, indépendante des sauvegardes et des enregistrements.
 const musicTracks={
   boss:'0012_boss.mp3',puzzle:'0013_enigmes.mp3',explore:'0014_exploration.mp3',
   ending:'0015_denouement.mp3',combat:'0016_combats.mp3',intro:'0017_introduction.mp3'
@@ -15,7 +15,7 @@ const musicTitles={boss:'Boss final',puzzle:'Énigmes',explore:'Exploration',end
 const musicStored=read('music-settings',{});
 let musicEnabled=musicStored.enabled!==false;
 let musicVolume=Number.isFinite(musicStored.volume)?Math.max(0,Math.min(1,musicStored.volume)):.35;
-let musicUnlocked=false,musicKey=null,musicPending=false,musicFailed=false,musicPlayId=0,dialogueMusicRole='explore',voiceFromModal=false;
+let musicUnlocked=false,musicKey=null,musicPending=false,musicFailed=false,musicNeedsGesture=false,musicPlayId=0,dialogueMusicRole='explore',voiceFromModal=false;
 const musicPlayer=new Audio();
 musicPlayer.preload='none';
 musicPlayer.loop=true;
@@ -25,6 +25,7 @@ function musicRole(){
   if(view==='intro')return null; // La cinématique dispose de son propre son.
   if(view==='ending')return 'ending';
   if(view==='puzzle'){
+    if(currentPuzzle==='radio')return null; // Écoute du signal parasite sans musique.
     if(variant?.kind==='combat')return variant.boss||currentPuzzle==='boss'?'boss':'combat';
     return 'puzzle';
   }
@@ -40,7 +41,7 @@ function musicPause(){
   if(!musicPlayer.paused||musicPending){musicPlayId++;musicPending=false;musicPlayer.pause()}
 }
 function updateMusicControls(){
-  const blocked=musicForegroundActive()||view==='intro';
+  const blocked=musicForegroundActive()||view==='intro',radioSilent=view==='puzzle'&&currentPuzzle==='radio';
   document.querySelectorAll('[data-music-toggle]').forEach(b=>{
     b.textContent=musicEnabled?'Couper la musique':'Activer la musique';
     b.setAttribute('aria-pressed',String(musicEnabled));
@@ -51,7 +52,7 @@ function updateMusicControls(){
   });
   document.querySelectorAll('[data-music-volume]').forEach(b=>{if(document.activeElement!==b)b.value=Math.round(musicVolume*100)});
   document.querySelectorAll('[data-music-status]').forEach(b=>{
-    b.textContent=!musicEnabled?'Désactivée':blocked?'En pause : autre audio':!musicUnlocked?'Démarre après votre premier appui':musicFailed?'Audio indisponible · réessayez':musicTitles[musicRole()]||'En pause';
+    b.textContent=!musicEnabled?'Désactivée':radioSilent?'En pause : signal radio':blocked?'En pause : autre audio':!musicUnlocked?'Démarre après votre premier appui':musicFailed?'Audio indisponible · réessayez':musicTitles[musicRole()]||'En pause';
   });
 }
 function syncMusic(){
@@ -64,7 +65,10 @@ function syncMusic(){
     musicPlayer.src=A+'music/'+musicTracks[role];
   }
   musicPlayer.volume=musicVolume;
-  if(musicPlayer.paused&&!musicPending&&!musicFailed){
+  musicPlayer.loop=true;
+  const ended=musicPlayer.ended;
+  if(ended){try{musicPlayer.currentTime=0}catch{}}
+  if((musicPlayer.paused||ended)&&!musicPending&&!musicFailed&&!musicNeedsGesture){
     musicPending=true;
     const requestedRole=role,attempt=++musicPlayId;
     try{
@@ -78,6 +82,7 @@ function syncMusic(){
         if(attempt!==musicPlayId)return;
         musicPending=false;
         if(e?.name==='NotSupportedError')musicFailed=true;
+        if(e?.name==='NotAllowedError')musicNeedsGesture=true;
         updateMusicControls();
         if(e?.name==='AbortError'&&musicEnabled&&!document.hidden&&!musicForegroundActive()&&musicRole())queueMicrotask(syncMusic);
       });
@@ -86,7 +91,22 @@ function syncMusic(){
   updateMusicControls();
 }
 musicPlayer.addEventListener('error',()=>{musicPending=false;musicFailed=true;updateMusicControls()});
+// Boucle native + redémarrage explicite pour les lecteurs qui s'arrêtent en fin de piste.
+musicPlayer.addEventListener('ended',()=>{
+  musicPlayId++;musicPending=false;
+  try{musicPlayer.currentTime=0}catch{}
+  syncMusic();
+});
+// Surveille les pauses inattendues sans contourner les permissions de lecture
+// ni les silences prévus pendant les voix, effets, vidéos et le signal parasite.
+function maintainMusicLoop(){
+  if(!musicEnabled||!musicUnlocked||musicFailed||musicNeedsGesture||musicPending||
+    !musicRole()||document.hidden||musicForegroundActive())return;
+  if(musicPlayer.ended||musicPlayer.paused||!musicPlayer.loop)syncMusic();
+}
+setInterval(maintainMusicLoop,1500);
 function musicGesture(){
+  musicNeedsGesture=false;
   if(!musicUnlocked||musicFailed){musicUnlocked=true;if(musicFailed){musicFailed=false;musicKey=null}syncMusic()}
   else if(musicEnabled&&musicPlayer.paused&&!musicForegroundActive())syncMusic();
 }
@@ -94,11 +114,11 @@ document.addEventListener('click',e=>{
   if(!e.target.closest?.('[data-music-toggle]'))musicGesture();
 },{capture:true});
 function musicToggle(){
-  musicEnabled=!musicEnabled;musicUnlocked=true;musicFailed=false;
+  musicEnabled=!musicEnabled;musicUnlocked=true;musicFailed=false;musicNeedsGesture=false;
   write('music-settings',{enabled:musicEnabled,volume:musicVolume});syncMusic();
 }
 function setMusicVolume(value){
-  musicVolume=Math.max(0,Math.min(1,Number(value)/100));musicUnlocked=true;
+  musicVolume=Math.max(0,Math.min(1,Number(value)/100));musicUnlocked=true;musicNeedsGesture=false;
   write('music-settings',{enabled:musicEnabled,volume:musicVolume});syncMusic();
 }
 function musicControl(){
@@ -266,7 +286,7 @@ function rememberVoice(k,i){if(!S||!voices[k]||typeof voices[k].text[i]!=='strin
 function voiceCard(k,i,label='Réécouter'){let v=voices[k];return `<div class="card voice-card"><small>Texte du dialogue · ${esc(v.name)}</small><p>${esc(v.text[i])}</p><button class="wide" onclick="playSequence('${k}',${i})">↻ ${esc(label)}</button></div>`}
 function voiceArchive(){let rows=Object.keys(S.voiceLog||{}).map(x=>{let [k,i]=x.split(':');i=Number(i);return voices[k]?.text[i]?`<details class="card voice-record"><summary>${esc(voices[k].name)} · Enregistrement ${i+1}</summary>${voiceCard(k,i)}</details>`:''});return `<h2>Enregistrements reçus</h2>${rows.join('')||'<p class="muted">Aucun enregistrement reçu pour cette partie.</p>'}`}
 
-function dialogue(k,i,after){let v=voices[k];if(!v||!v.text[i])return;stopAudio();let old=view;dialogueMusicRole=musicRole()||'explore';rememberVoice(k,i);view='dialogue';render(`<div class="screen frame"><div class="frame-inner"><h1>${esc(v.name)}</h1>${k==='security'?'<div class="card gold">▣ SIGNAL SÉCURITÉ</div>':`<img class="portrait" src="${A+k}.webp">`}${voiceCard(k,i)}<button id="dialogNext" class="wide">Continuer</button></div></div>`);$('#dialogNext').onclick=()=>{stopAudio();after?after():old==='panel'?panel(selectedTab):room(S.last)};playSequence(k,i)}
+function dialogue(k,i,after){let v=voices[k];if(!v||!v.text[i])return;stopAudio();let old=view;dialogueMusicRole=musicRole();rememberVoice(k,i);view='dialogue';render(`<div class="screen frame"><div class="frame-inner"><h1>${esc(v.name)}</h1>${k==='security'?'<div class="card gold">▣ SIGNAL SÉCURITÉ</div>':`<img class="portrait" src="${A+k}.webp">`}${voiceCard(k,i)}<button id="dialogNext" class="wide">Continuer</button></div></div>`);$('#dialogNext').onclick=()=>{stopAudio();after?after():old==='panel'?panel(selectedTab):room(S.last)};playSequence(k,i)}
 function openGate(){dialogueMusicRole=musicRole()||'explore';view='dialogue';render(`<img class="cover" src="${A}open.webp"><div class="screen"><h1>Accès autorisé</h1><p>Le registre vous identifie comme résident depuis 2077. Pourtant, nous sommes en 2287.</p><button id="enter" class="wide">Entrer</button></div>`);$('#enter').onclick=()=>dialogue('ai',1,()=>room('generator'))}
 // Puzzles, generators and validations. Fixed physical clues never randomize.
 const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ', inner='QWERTYUIOPASDFGHJKLZXCVBNM';
