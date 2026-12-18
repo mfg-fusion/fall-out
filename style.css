@@ -74,3 +74,5 @@ dialog{max-height:85dvh;overflow:auto}.frame-inner .mapcard img,.frame-inner .ma
 .neural-cell.powered .pipe-arm.east.leak::after{right:0}.neural-cell.powered .pipe-arm.west.leak::after{left:0}
 .neural-status .neural-leak-count.has-leaks,.neural-status .neural-leak-count.has-leaks b{color:#ffb36b}
 .legend-pipe.leak{background:#ffad54;box-shadow:0 0 5px #ff9d49}
+.puzzle-health-loss{border:1px solid #b77456;border-radius:4px;padding:10px;margin:12px 0 0;background:#3a201a;color:#ffc1a8;text-align:center}
+.puzzle-health-loss b{font-size:1.13em;color:#ff9b80}
